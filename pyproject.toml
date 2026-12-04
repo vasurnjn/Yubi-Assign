@@ -1,0 +1,11 @@
+[project]
+name = "yubi-guard"
+version = "0.1.0"
+description = "Deterministic, auditable AI voice agent safety validation and invariant verification framework"
+readme = "README.md"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
+addopts = "-q"

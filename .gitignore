@@ -1,0 +1,39 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local databases and generated data
+data/*.db
+data/*.db-wal
+data/*.db-shm
+data/*.sqlite
+data/*.json
+!data/.gitkeep
+
+# Logs, env, local secrets, and test artifacts
+*.log
+.env
+.env.*
+*.key
+*.pem
+.secrets
+secrets.json
+.pytest_cache/
+.coverage
+htmlcov/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

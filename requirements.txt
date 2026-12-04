@@ -1,0 +1,9 @@
+fastapi==0.139.2
+uvicorn==0.51.0
+pydantic==2.13.4
+streamlit==1.59.2
+httpx==0.28.1
+pytest==9.1.1
+pandas==3.0.3
+altair==6.2.2
+requests==2.34.2
