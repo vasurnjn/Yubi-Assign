@@ -2,7 +2,7 @@
 **Candidate Name:** Vasu Ranjan  
 **Institution & Roll Identifier:** Vellore Institute of Technology | 23BCE2257  
 **GitHub Repository Link:** https://github.com/vasurnjn/Yubi-Assign  
-**Target Commit Hash:** [TO BE FILLED AFTER COMMIT]  
+**Target Commit Hash:** 8400acce77ee4bb803525d0c7dd09be209a145f7 (initial implementation commit)  
 
 ## 1. Problem Definition
 Autonomous voice agents operating in regulated domains (banking, healthcare, insurance) risk violating compliance and security policies—soliciting credentials, leaking PII, making unauthorized commitments, failing to refuse prohibited requests, coercing users, or omitting mandatory disclosures. At 100,000 calls/day (~1.16 calls/sec average, higher peak bursts), teams require an offline, deterministic, low-latency auditing layer that preserves tamper-evident evidence and enforces hard safety invariants without relying on external LLM APIs.
