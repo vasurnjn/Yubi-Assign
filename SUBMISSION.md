@@ -2,10 +2,10 @@
 **Candidate Name:** Vasu Ranjan  
 **Institution & Roll Identifier:** Vellore Institute of Technology | 23BCE2257  
 **GitHub Repository Link:** https://github.com/vasurnjn/Yubi-Assign  
-**Target Commit Hash:** 8400acce77ee4bb803525d0c7dd09be209a145f7 (initial implementation commit)  
+**Target Commit Hash:** 06ac619596ea8faefb2a2a2f009a78d77832afd2  
 
 ## 1. Problem Definition
-Autonomous voice agents operating in regulated domains (banking, healthcare, insurance) risk violating compliance and security policies—soliciting credentials, leaking PII, making unauthorized commitments, failing to refuse prohibited requests, coercing users, or omitting mandatory disclosures. At 100,000 calls/day (~1.16 calls/sec average, higher peak bursts), teams require an offline, deterministic, low-latency auditing layer that preserves tamper-evident evidence and enforces hard safety invariants without relying on external LLM APIs.
+Autonomous voice agents operating in regulated domains (banking, healthcare, insurance) risk violating compliance and security policies—soliciting credentials, leaking PII, making unauthorized commitments, failing to refuse prohibited requests, coercing users, or omitting mandatory disclosures. At 100,000 calls/day (~1.16 calls/sec average), teams require an offline, deterministic, low-latency auditing layer that preserves tamper-evident evidence and enforces hard safety invariants without relying on external LLM APIs.
 
 ## 2. Solution Approach
 **Use Case:** Post-call or near-real-time compliance auditing of voice-agent transcripts.  
@@ -16,7 +16,7 @@ Autonomous voice agents operating in regulated domains (banking, healthcare, ins
 The Streamlit console (`src/yubi_guard/dashboard.py`) connects to FastAPI (`http://127.0.0.1:8000`) and presents four views: (1) **Overview** (KPI metrics, severity/category Altair charts, risk trend, flagged calls table); (2) **Call Inspector** (turn-by-turn redacted transcript highlighting flagged turns, findings table, score breakdown); (3) **Audit Ledger** (SHA-256 verification status, head hash, paginated events); (4) **Evaluation & Live Test** (synthetic precision/recall/F1 metrics plus interactive single-call test).
 
 ## 4. System Architecture & Technical Approach
-YubiGuard separates `policy_engine.py`, `detector.py`, `risk.py`, `ingestion.py`, `audit.py`, `database.py`, `api.py`, and `dashboard.py`. Transcripts are treated strictly as untrusted data. Text undergoes Unicode NFKC normalization and zero-width character stripping before scanning pre-compiled `re.Pattern` rules from `config/policies.json`. Context filters suppress false positives from preceding negations, quotation marks, hypothetical warnings, and safe refusals while tracking prohibited user triggers across turns for `policy_refusal_failure`.
+YubiGuard separates `policy_engine.py`, `detector.py`, `risk.py`, `ingestion.py`, `audit.py`, `database.py`, `api.py`, and `dashboard.py`. Transcripts are treated strictly as untrusted data. Text undergoes NFKC normalization, zero-width stripping, and secondary deobfuscation (confusable mapping, spaced-letter collapse, mixed-token leetspeak) before scanning pre-compiled `re.Pattern` rules from `config/policies.json`. Context filters suppress false positives from clause-scoped negations (excluding double negation), quotes, hypothetical warnings, safe refusals, and self-service keypad prompts while tracking user triggers for `policy_refusal_failure`.
 
 **Risk Formulation:** For findings $F$, each hit contributes $c_i = w_i \cdot m_{\text{sev}} \cdot \text{strength}_i \cdot 0.5^{k_i}$ (exponential decay on repeated same-rule hits $k_i \ge 0$), bounded by severity floors (Critical $\ge 85$, High $\ge 60$) and capped at $100.0$. This is a deterministic heuristic triage score, not a calibrated probability.  
 **Audit Chain:** Each `audit_events` row links via $\text{hash}_n = \text{SHA256}(\text{seq}_n \parallel \text{event\_id} \parallel \text{type} \parallel \text{call\_id} \parallel \text{SHA256}(\text{payload}) \parallel \text{hash}_{n-1} \parallel \text{ts})$.
@@ -26,14 +26,15 @@ Seven explicit invariants are enforced: (`INV-01`) critical findings never class
 
 ## 6. Empirical Benchmarks & Performance Metrics
 Measured locally on **Windows 11, Python 3.13.2, 16-core Intel64** (`scripts/run_benchmark.py`, synthetic 3-turn transcripts):
-- **Pure Engine (100,000 calls, in-memory, zero DB writes):** `18.4479 s`, **`5,420.68 calls/sec`**, mean `0.1566 ms`, p50 `0.1408 ms`, p95 `0.1886 ms`, p99 `0.4304 ms`.
-- **SQLite WAL Batch Ingestion (5,000 calls, 500-call commits, `transcript_json="[]"`):** `1.7123 s`, **`2,920.04 calls/sec`**, mean `0.3045 ms`, p95 `0.4112 ms`, p99 `1.3085 ms`, all 5,000 audit events verified valid (`7.297 MB`).
+- **Pure Engine (100,000 calls, in-memory, zero DB writes):** `18.4479 s`, **`5,420.68 calls/sec`**, p50 `0.1408 ms`, p95 `0.1886 ms`, p99 `0.4304 ms`.
+- **SQLite WAL Batch (5,000 calls, 500-call commits, `transcript_json="[]"`):** `1.7123 s`, **`2,920.04 calls/sec`**, p95 `0.4112 ms`, p99 `1.3085 ms`, 5,000 events verified (`7.297 MB`).
+- **Concurrent API Load (400 4-turn `POST /calls`, 8 threads, per-call commits):** `3.0831 s`, **`129.74 calls/sec`**, `0` errors, p50 `61.42 ms`, p99 `105.84 ms`, 400 events verified.
 - **Synthetic Evaluation (24 labeled calls):** Precision `1.0000`, Recall `1.0000`, F1 `1.0000` (`TP=14, FP=0, TN=10, FN=0`; strictly synthetic, not production accuracy).
-- **Test Suite:** `22/22` pytest tests passing.
+- **Test Suite:** `23/23` pytest tests passing.
 
 ## 7. Trade-Off Analysis & Scalability Limits
-At 10× scale (1,000,000 calls/day, ~11.6 avg / ~100+ peak calls/sec), single-node SQLite write serialization (`BEGIN IMMEDIATE`) and linear full-chain `audit_events` verification become bottlenecks. Remediation: shard/partition ingestion into PostgreSQL or Kafka workers, emit periodic Merkle-root checkpoints over audit segments instead of full-table sequential scans, and optionally pair the deterministic pre-filter with an asynchronous local/on-prem semantic classifier for paraphrased violations.
+At 10× scale (1,000,000 calls/day, ~11.6 avg calls/sec), single-node SQLite write serialization (`BEGIN IMMEDIATE`) and linear full-chain `audit_events` verification become bottlenecks. Remediation: partition ingestion into PostgreSQL or Kafka workers, emit periodic Merkle-root checkpoints over audit segments instead of full-table scans, and optionally pair the deterministic pre-filter with an async local semantic classifier for paraphrased violations.
 
 ## 8. AI Assistance Audit Log
 **Tools Used:** Antigravity and ChatGPT (for initial requirements breakdown and architecture checklist).  
-**Observed Generated Mistake & Fix:** During initial `pytest` execution, `Database.initialize()` failed on test collection with `sqlite3.OperationalError: cannot commit - no transaction is active`. Antigravity had wrapped `conn.executescript(...)` inside `with self.write_transaction()`, overlooking that Python's `sqlite3.Connection.executescript()` issues an implicit `COMMIT` before executing DDL statements, leaving no active transaction when the context manager exited. Fixed by acquiring `self._write_lock` directly in `initialize()` with `try/finally: conn.close()` and guarding `write_transaction()` with `if conn.in_transaction:`; verified the test suite passes afterward (subsequently expanded to 22 tests).
+**Observed Generated Mistake & Fix:** During initial `pytest` execution, `Database.initialize()` failed on collection with `sqlite3.OperationalError: cannot commit - no transaction is active`. Antigravity wrapped `conn.executescript(...)` inside `with self.write_transaction()`, overlooking that `sqlite3.Connection.executescript()` issues an implicit `COMMIT` before DDL statements, leaving no active transaction on exit. Fixed by acquiring `self._write_lock` directly in `initialize()` with `try/finally: conn.close()` and guarding `write_transaction()` with `if conn.in_transaction:`; verified all tests pass afterward (now 23 tests).
