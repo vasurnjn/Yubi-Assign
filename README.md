@@ -57,20 +57,22 @@ flowchart LR
 
 ## Windows PowerShell Setup & One-Command Run
 
-```powershell
-# 1. Clone / enter repository
-cd F:\YubiGuard
+From a clean checkout on Windows PowerShell, one command creates `.venv`, installs the locked dependencies (`requirements.lock.txt`), and launches both FastAPI and the Streamlit dashboard with demo data preloaded:
 
-# 2. Create and activate virtual environment
+```powershell
+.\start.ps1
+```
+
+Or run cross-platform (Windows/Linux/macOS) with `run.py` without manually setting `PYTHONPATH`:
+
+```powershell
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
-
-# 3. Install pinned dependencies
-pip install -r requirements.txt
-
-# 4. Launch API + Streamlit Dashboard in one command (optional: --load-demo)
-$env:PYTHONPATH = "src"; python -m yubi_guard --load-demo
+pip install -r requirements.lock.txt
+python run.py --load-demo
 ```
+
+`requirements.txt` pins all 9 direct dependencies; `requirements.lock.txt` pins all 56 direct and transitive dependencies for reproducible installs.
 
 - **Swagger UI (API Docs):** `http://127.0.0.1:8000/docs`
 - **ReDoc:** `http://127.0.0.1:8000/redoc`
@@ -111,12 +113,12 @@ docker run --rm -p 8000:8000 -p 8501:8501 yubiguard:latest
 python -m pytest -v
 ```
 
-Latest verified test run: **22 passed, 0 failed** across `tests/test_detector.py`, `tests/test_invariants.py`, `tests/test_audit.py`, `tests/test_api.py`, `tests/test_adversarial.py`, and `tests/test_evaluation.py`.
+Latest verified test run: **23 passed, 0 failed** across `tests/test_detector.py`, `tests/test_invariants.py`, `tests/test_audit.py`, `tests/test_api.py`, `tests/test_adversarial.py`, and `tests/test_evaluation.py`.
 
 ### Synthetic Dataset Evaluation
 
 ```powershell
-$env:PYTHONPATH = "src"; python -c "import json; from yubi_guard.evaluation import run_synthetic_evaluation; print(json.dumps(run_synthetic_evaluation().to_dict(), indent=2))"
+python -c "import sys; sys.path.insert(0, 'src'); import json; from yubi_guard.evaluation import run_synthetic_evaluation; print(json.dumps(run_synthetic_evaluation().to_dict(), indent=2))"
 ```
 
 Observed results on the **24-call labeled synthetic dataset** (strictly synthetic, not production accuracy):
@@ -130,7 +132,8 @@ python scripts\run_benchmark.py --calls 100000 --ingest-calls 5000 --mode both -
 
 Observed local run (`Windows 11`, `Python 3.13.2`, `16-core Intel64`):
 - **Pure Engine (`100,000` synthetic calls, in-memory, zero database writes):** `18.4479 s` (`5,420.68 calls/sec`, mean latency `0.1566 ms`, p95 `0.1886 ms`, p99 `0.4304 ms`).
-- **SQLite WAL Batch Ingestion (`5,000` synthetic calls, `batch_commit_size=500`):** `1.7123 s` (`2,920.04 calls/sec`, mean `0.3045 ms`, p95 `0.4112 ms`, p99 `1.3085 ms`, all `5,000` audit events verified valid, DB size `7.297 MB`). Note: the 5,000-call SQLite benchmark uses chunked 500-call transaction commits and omits storing transcript turn bodies (`transcript_json="[]"`), whereas live single-call API ingestion commits atomically per call with redacted turns.
+- **SQLite WAL Batch Ingestion (`5,000` synthetic calls, `batch_commit_size=500`):** `1.7123 s` (`2,920.04 calls/sec`, mean `0.3045 ms`, p95 `0.4112 ms`, p99 `1.3085 ms`, all `5,000` audit events verified valid, DB size `7.297 MB`). Note: the 5,000-call SQLite benchmark uses chunked 500-call transaction commits and omits storing transcript turn bodies (`transcript_json="[]"`).
+- **Concurrent Single-Call HTTP API Load (`400` requests, 8 threads, 4-turn transcripts, per-call commits):** `3.0831 s` (`129.74 calls/sec`, `0` errors, mean `60.79 ms`, p50 `61.42 ms`, p95 `83.92 ms`, p99 `105.84 ms`, all `400` audit events verified valid).
 
 ---
 

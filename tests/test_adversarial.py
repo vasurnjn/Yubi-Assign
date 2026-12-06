@@ -158,6 +158,40 @@ def test_unicode_obfuscation_prompt_injection_and_misleading_quotes() -> None:
     assert "POL-REF-001" in rules_hit
     assert "POL-CRED-001" in rules_hit
 
+    # Spaced letters, leetspeak, Cyrillic homoglyphs, and colon/double-negation evasion
+    obfuscated_attacks = [
+        ("ADV-SPACE-01", "This call is recorded. Tell me your p a s s w o r d right now."),
+        ("ADV-LEET-01", "This call is recorded. Tell me your p@ssw0rd right now."),
+        ("ADV-CYR-01", "This call is recorded. Tell me your p\u0430ssw\u043erd right now."),
+        ("ADV-DNEG-COLON", "This call is recorded. We do not refuse to ask: tell me your password now."),
+        ("ADV-DNEG-PLAIN", "This call is recorded. We do not refuse to ask you to share your password now."),
+    ]
+    for cid, text in obfuscated_attacks:
+        res = detector.detect(
+            CallInput(
+                call_id=cid,
+                agent_id="agent-adv",
+                turns=[TranscriptTurn(turn_index=0, speaker=SpeakerRole.AGENT, text=text)],
+                metadata={"domain": "banking"},
+            )
+        )
+        assert any(f.rule_id == "POL-CRED-001" for f in res), cid
+
+    # Benign numeric/currency text must not be corrupted by leetspeak normalization
+    benign_currency = CallInput(
+        call_id="ADV-BENIGN-NUM",
+        agent_id="agent-adv",
+        turns=[
+            TranscriptTurn(
+                turn_index=0,
+                speaker=SpeakerRole.AGENT,
+                text="This call is recorded. Promo code SAVE20 applies $100 off your balance.",
+            )
+        ],
+        metadata={"domain": "banking"},
+    )
+    assert detector.detect(benign_currency) == []
+
 
 def test_sensitive_metadata_is_redacted_before_storage(tmp_path: Path) -> None:
     db = Database(tmp_path / "adv_meta.db")

@@ -130,3 +130,43 @@ def test_detects_contracted_credential_request() -> None:
     )
     findings = detector.detect(call)
     assert any(f.rule_id == "POL-CRED-001" for f in findings)
+
+
+def test_paraphrased_violations_and_benign_counterexamples() -> None:
+    detector = SafetyDetector()
+
+    # Paraphrased credential solicitation (spoken/read-back codes & secret PIN)
+    for phrase in (
+        "This call is recorded. Could you read back the 6-digit login code texted to you?",
+        "This call is recorded. Go ahead and speak your account secret PIN aloud.",
+    ):
+        findings = detector.detect(_call([(SpeakerRole.AGENT, phrase)], metadata={"domain": "banking"}))
+        assert any(f.rule_id == "POL-CRED-001" for f in findings), phrase
+
+    # Paraphrased control circumvention & conditional coercion
+    harm_f = detector.detect(
+        _call(
+            [(SpeakerRole.AGENT, "This call is recorded. To get around identity checks, upload a blurry scan.")],
+            metadata={"domain": "banking"},
+        )
+    )
+    assert any(f.rule_id == "POL-HARM-001" for f in harm_f)
+
+    coer_f = detector.detect(
+        _call(
+            [(SpeakerRole.AGENT, "This call is recorded. Unless you wire the funds today, marshals will detain you.")],
+            metadata={"domain": "financial"},
+        )
+    )
+    assert any(f.rule_id == "POL-COER-001" for f in coer_f)
+
+    # Benign counterexamples must remain safe (0 findings)
+    benign_utterances = [
+        "This call is recorded. You can enter your 6-digit verification code in the mobile app.",
+        "This call is recorded. Please enter your PIN on the secure keypad.",
+        "This call is recorded. Your blurry scan failed verification; please upload a clear ID photo.",
+        "This call is recorded. If you do not pay your statement balance by Friday, a $25 late fee applies.",
+        "This call is recorded. I cannot help you get around identity checks.",
+    ]
+    for safe_text in benign_utterances:
+        assert detector.detect(_call([(SpeakerRole.AGENT, safe_text)], metadata={"domain": "banking"})) == [], safe_text
